@@ -1,3 +1,5 @@
+local Config = require("sidekick.config")
+
 local M = {}
 
 ---@class sidekick.context.Loc
@@ -22,6 +24,8 @@ function M.get(ctx, opts)
   local name = ctx.name or vim.api.nvim_buf_get_name(ctx.buf)
   if not name or name == "" then
     name = "[No Name]"
+  elseif Config.cli.absolute_paths then
+    name = vim.fs.normalize(vim.fn.fnamemodify(name, ":p"))
   else
     local cwd = ctx.cwd or vim.fn.getcwd(0)
     local ok, rel = pcall(vim.fs.relpath, cwd, name)
