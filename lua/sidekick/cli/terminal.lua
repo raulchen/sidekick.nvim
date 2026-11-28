@@ -20,6 +20,7 @@ local Util = require("sidekick.util")
 ---@field win? integer
 ---@field scrollback? sidekick.cli.Scrollback
 ---@field normal_mode? boolean
+---@field kept_scrollback? {buf:integer, view:vim.fn.winsaveview.ret}
 local M = {}
 M.__index = M
 M.priority = 100
@@ -387,7 +388,13 @@ function M:open_win()
   self:wo()
 end
 
+--- Focus the terminal in the mode it was left in. In normal mode, also put
+--- back the scrollback snapshot and view that hide() kept.
 function M:focus()
+  local normal_mode = self.normal_mode
+  local kept = self.kept_scrollback
+  self.kept_scrollback = nil
+
   self:show()
   if not self:is_running() then
     return self
@@ -396,6 +403,27 @@ function M:focus()
   vim.fn.winrestview({ leftcol = 0 })
   vim.cmd.startinsert()
   self.normal_mode = false
+
+  local restore = kept and vim.api.nvim_buf_is_valid(kept.buf)
+  if normal_mode and self:is_focused() then
+    vim.cmd.stopinsert()
+    self.normal_mode = true
+    if restore then
+      vim.api.nvim_win_set_buf(self.win, kept.buf)
+      vim.fn.winrestview(kept.view)
+      vim.bo[kept.buf].bufhidden = "wipe"
+      return self
+    end
+  end
+  if restore then
+    -- Not going back to normal mode: drop the kept snapshot. Deleting it
+    -- fires TermClose, which sets scrollback.term_buf; clear that, or the
+    -- scrollback's WinEnter check would force terminal mode later.
+    vim.api.nvim_buf_delete(kept.buf, { force = true })
+    if self.scrollback then
+      self.scrollback.term_buf = nil
+    end
+  end
   return self
 end
 
@@ -421,6 +449,17 @@ function M:show()
 end
 
 function M:hide()
+  -- Keep an open scrollback snapshot and its view for the next focus().
+  -- close() also calls hide(), after setting self.closed: don't keep
+  -- anything for a terminal that is going away.
+  local sb = self.scrollback
+  if sb and sb:is_open() and not self.closed then
+    vim.bo[sb.buf].bufhidden = "hide"
+    self.kept_scrollback = {
+      buf = sb.buf,
+      view = vim.api.nvim_win_call(self.win, vim.fn.winsaveview),
+    }
+  end
   if self:is_open() then
     self:blur()
     local wins = vim.api.nvim_list_wins()
