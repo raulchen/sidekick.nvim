@@ -129,6 +129,10 @@ function M:open(win_pos)
   vim.api.nvim_win_set_buf(terminal.win, self.buf)
 
   local term = vim.api.nvim_open_term(self.buf, {})
+  if terminal:buf_valid() then
+    -- show the live terminal's title, not the snapshot buffer's
+    vim.b[self.buf].term_title = vim.b[terminal.buf].term_title
+  end
   terminal:keys(self.buf)
 
   vim.api.nvim_chan_send(term, text)
