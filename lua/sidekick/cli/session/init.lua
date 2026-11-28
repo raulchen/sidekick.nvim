@@ -100,11 +100,15 @@ function M.cwd(opts)
   return vim.fs.normalize(vim.fn.fnamemodify(opts and opts.cwd or vim.fn.getcwd(0), ":p"))
 end
 
+--- Session id: "<tool>-<hash>-<dir>". The cwd basename makes tmux session
+--- names readable; the hash keeps dirs that share a basename apart.
 ---@param opts {tool:string, cwd?:string}
 function M.sid(opts)
   local tool = assert(opts and opts.tool, "missing tool")
   local cwd = M.cwd(opts)
-  return ("%s %s"):format(tool, vim.fn.sha256(cwd):sub(1, 16 - #tool))
+  -- tmux disallows "." and ":" in session names.
+  local dir = vim.fn.fnamemodify(cwd, ":t"):gsub("[.:]", "_")
+  return ("%s-%s-%s"):format(tool, vim.fn.sha256(cwd):sub(1, 16 - #tool), dir)
 end
 
 ---@param name string
