@@ -48,6 +48,26 @@ function M.buffers(t)
   picker("buffers", t)
 end
 
+---@param delta integer
+local function cycle(delta)
+  ---@type sidekick.cli.Action
+  return function()
+    vim.schedule(function()
+      require("sidekick.cli").cycle(delta)
+    end)
+  end
+end
+
+M.next_session = cycle(1)
+M.prev_session = cycle(-1)
+
+function M.select()
+  vim.cmd.stopinsert()
+  vim.schedule(function()
+    require("sidekick.cli").select({ focus = true })
+  end)
+end
+
 ---@param dir "h"|"j"|"k"|"l"
 local function nav(dir)
   ---@type sidekick.cli.Action

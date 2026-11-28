@@ -18,6 +18,7 @@ M._attached = {} ---@type table<string,sidekick.cli.Session>
 ---@field parent? sidekick.cli.Session
 ---@field mux_session? string
 ---@field mux_backend? string
+---@field slot? integer number of this session among the tool's sessions in cwd
 
 ---@alias sidekick.cli.session.Opts sidekick.cli.session.State|{cwd?:string,id?:string}
 
@@ -87,7 +88,8 @@ function M.new(state)
   self.cwd = M.cwd(state)
   -- self.cmd = state.cmd or { cmd = tool.cmd, env = tool.env }
   self.backend = backend
-  self.sid = M.sid({ tool = tool.name, cwd = self.cwd })
+  self.slot = state.slot or M.parse_slot(tool.name, self.cwd, state.mux_session) or 1
+  self.sid = M.sid({ tool = tool.name, cwd = self.cwd, slot = self.slot })
   self.id = self.id or self.sid
   if meta ~= super and self.init then
     self:init()
@@ -100,15 +102,52 @@ function M.cwd(opts)
   return vim.fs.normalize(vim.fn.fnamemodify(opts and opts.cwd or vim.fn.getcwd(0), ":p"))
 end
 
---- Session id: "<tool>-<hash>-<dir>". The cwd basename makes tmux session
---- names readable; the hash keeps dirs that share a basename apart.
----@param opts {tool:string, cwd?:string}
+--- Session id: "<tool>-<hash>-<dir>", plus "-<slot>" for slots after the
+--- first. The cwd basename makes tmux session names readable; the hash keeps
+--- dirs that share a basename apart.
+---@param opts {tool:string, cwd?:string, slot?:integer}
 function M.sid(opts)
   local tool = assert(opts and opts.tool, "missing tool")
   local cwd = M.cwd(opts)
   -- tmux disallows "." and ":" in session names.
   local dir = vim.fn.fnamemodify(cwd, ":t"):gsub("[.:]", "_")
-  return ("%s-%s-%s"):format(tool, vim.fn.sha256(cwd):sub(1, 16 - #tool), dir)
+  local ret = ("%s-%s-%s"):format(tool, vim.fn.sha256(cwd):sub(1, 16 - #tool), dir)
+  local slot = opts.slot or 1
+  return slot > 1 and ("%s-%d"):format(ret, slot) or ret
+end
+
+--- Slot of a multiplexer session named by M.sid() for this tool and cwd.
+---@param tool string
+---@param cwd string
+---@param name? string multiplexer session name
+---@return integer?
+function M.parse_slot(tool, cwd, name)
+  if not name then
+    return
+  end
+  local base = M.sid({ tool = tool, cwd = cwd })
+  if name == base then
+    return 1
+  end
+  return tonumber(name:match("^" .. vim.pesc(base) .. "%-(%d+)$"))
+end
+
+--- Lowest slot not taken by a running session of this tool in cwd.
+---@param tool string
+---@param cwd? string
+function M.next_slot(tool, cwd)
+  cwd = M.cwd({ cwd = cwd })
+  local used = {} ---@type table<integer, boolean>
+  for _, s in ipairs(M.sessions()) do
+    if s.tool.name == tool and s.cwd == cwd and not s.external then
+      used[s.slot] = true
+    end
+  end
+  local slot = 1
+  while used[slot] do
+    slot = slot + 1
+  end
+  return slot
 end
 
 ---@param name string
@@ -186,6 +225,7 @@ function M.attach(session)
     session = M.new({
       tool = session.tool:clone({ cmd = cmd.cmd, env = cmd.env }),
       cwd = session.cwd,
+      slot = session.slot,
       id = "terminal: " .. session.sid,
       backend = "terminal",
       mux_backend = session.backend,

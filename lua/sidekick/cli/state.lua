@@ -69,7 +69,6 @@ end
 function M.get(filter)
   filter = filter or {}
   local all = {} ---@type sidekick.cli.State[]
-  local sids = {} ---@type table<string, boolean>
   local sessions = filter.attached and Session.attached() or Session.sessions()
 
   for _, s in pairs(sessions) do
@@ -86,23 +85,17 @@ function M.get(filter)
     end
 
     if not skip then
-      local ss = M.get_state(s)
-      all[#all + 1] = ss
-      if not ss.external then
-        sids[s.sid] = true
-      end
+      all[#all + 1] = M.get_state(s)
     end
   end
 
+  -- Every tool can start another session, even with one running in cwd.
   if not filter.attached then
-    for name, tool in pairs(Config.tools()) do
-      local sid = Session.sid({ tool = name })
-      if not sids[sid] then
-        all[#all + 1] = {
-          tool = tool,
-          installed = vim.fn.executable(tool.cmd[1]) == 1,
-        }
-      end
+    for _, tool in pairs(Config.tools()) do
+      all[#all + 1] = {
+        tool = tool,
+        installed = vim.fn.executable(tool.cmd[1]) == 1,
+      }
     end
   end
 
@@ -132,8 +125,26 @@ function M.get(filter)
     if a.external ~= b.external then
       return not a.external
     end
-    return a.tool.name < b.tool.name
+    if a.tool.name ~= b.tool.name then
+      return a.tool.name < b.tool.name
+    end
+    return (a.session and a.session.slot or 0) < (b.session and b.session.slot or 0)
   end)
+  return ret
+end
+
+--- The current session in cwd: the attached terminal used most recently.
+---@param states sidekick.cli.State[]
+---@return sidekick.cli.State?
+function M.current(states)
+  local cwd = Session.cwd()
+  local ret ---@type sidekick.cli.State?
+  for _, state in ipairs(states) do
+    local t = state.terminal
+    if t and state.session.cwd == cwd and (not ret or t.atime > ret.terminal.atime) then
+      ret = state
+    end
+  end
   return ret
 end
 
@@ -163,11 +174,16 @@ function M.with(cb, opts)
       cb = use,
     })
   elseif #attached > 1 and not opts.all then
-    require("sidekick.cli.ui.select").select({
-      auto = true,
-      filter = filter_attached,
-      cb = use,
-    })
+    local current = M.current(attached)
+    if current then
+      use(current)
+    else
+      require("sidekick.cli.ui.select").select({
+        auto = true,
+        filter = filter_attached,
+        cb = use,
+      })
+    end
   else
     vim.tbl_map(use, attached)
   end
@@ -182,7 +198,7 @@ function M.attach(state, opts)
   local tool = state.tool
 
   -- if the session is already attached, the below is a no-op
-  local session = state.session or Session.new({ tool = tool.name })
+  local session = state.session or Session.new({ tool = tool.name, slot = Session.next_slot(tool.name) })
   session = Session.attach(session)
 
   state = M.get_state(session) -- update state

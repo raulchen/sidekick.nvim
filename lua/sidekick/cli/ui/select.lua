@@ -81,8 +81,9 @@ function M.format(state, picker)
   end
   ret[#ret + 1] = { Config.ui.icons[status], status_hl }
   ret[#ret + 1] = { " " }
-  ret[#ret + 1] = { state.tool.name }
-  local len = sw(state.tool.name) + 2
+  local name = state.session and ("%s #%d"):format(state.tool.name, state.session.slot) or state.tool.name
+  ret[#ret + 1] = { name }
+  local len = sw(name) + 2
   if state.session then
     ret[#ret + 1] = { string.rep(" ", 12 - len) }
 

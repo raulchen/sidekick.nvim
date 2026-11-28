@@ -82,6 +82,33 @@ function M.select(opts)
   require("sidekick.cli.ui.select").select(opts)
 end
 
+--- Switch to the next running session in cwd, or the previous one with a
+--- negative delta.
+---@param delta? integer
+function M.cycle(delta)
+  local states = State.get({ cwd = true, started = true, external = false })
+  if #states == 0 then
+    return Util.warn("No sessions in cwd")
+  end
+  table.sort(states, function(a, b)
+    if a.tool.name ~= b.tool.name then
+      return a.tool.name < b.tool.name
+    end
+    return a.session.slot < b.session.slot
+  end)
+  local current = State.current(states)
+  local idx = 0
+  for i, state in ipairs(states) do
+    if state == current then
+      idx = i
+    end
+  end
+  local next = states[(idx - 1 + (delta or 1)) % #states + 1]
+  if next ~= current then
+    State.attach(next, { show = true, focus = true })
+  end
+end
+
 ---@param opts? sidekick.cli.Show
 ---@overload fun(name: string)
 function M.show(opts)

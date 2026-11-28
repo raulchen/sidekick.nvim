@@ -140,8 +140,46 @@ end
 
 ---@param opts? vim.wo
 function M:wo(opts)
-  for k, v in pairs(merge(vim.deepcopy(wo), vim.deepcopy(self.opts.wo), opts or {})) do
+  local defaults = merge(vim.deepcopy(wo), { winbar = self:winbar() })
+  for k, v in pairs(merge(defaults, vim.deepcopy(self.opts.wo), opts or {})) do
     vim.api.nvim_set_option_value(k, v, { win = self.win, scope = "local" })
+  end
+end
+
+--- Attached terminals in this terminal's cwd, by tool and slot.
+function M:siblings()
+  local ret = vim.tbl_filter(function(t)
+    return t.cwd == self.cwd
+  end, vim.tbl_values(M.terminals))
+  table.sort(ret, function(a, b)
+    if a.tool.name ~= b.tool.name then
+      return a.tool.name < b.tool.name
+    end
+    return a.slot < b.slot
+  end)
+  return ret
+end
+
+--- Winbar listing the attached sessions in cwd, when there is more than one.
+function M:winbar()
+  local siblings = self:siblings()
+  if #siblings < 2 then
+    return ""
+  end
+  local parts = {} ---@type string[]
+  for _, t in ipairs(siblings) do
+    local hl = t == self and "TabLineSel" or "TabLine"
+    parts[#parts + 1] = ("%%#%s# %s #%d %%*"):format(hl, t.tool.name, t.slot)
+  end
+  return table.concat(parts)
+end
+
+--- Redraw the winbar of each open terminal, after terminals come or go.
+function M.update_winbars()
+  for _, t in pairs(M.terminals) do
+    if t:is_open() then
+      vim.wo[t.win].winbar = t:winbar()
+    end
   end
 end
 
@@ -353,6 +391,15 @@ function M:open_win()
     return
   end
 
+  -- Show one terminal at a time: take over the open one's layout and hide it.
+  for _, t in pairs(M.terminals) do
+    if t ~= self and t:is_open() then
+      self.opts.layout = t.opts.layout
+      t:hide()
+    end
+  end
+  self.atime = vim.uv.hrtime() -- the shown terminal is the current one
+
   local is_float = self.opts.layout == "float"
 
   ---@type vim.api.keyset.win_config
@@ -493,6 +540,7 @@ function M:close()
   self.closed = true
 
   M.terminals[self.id] = nil
+  M.update_winbars()
   if vim.tbl_isempty(M.terminals) then
     require("sidekick.cli.watch").disable()
   end
