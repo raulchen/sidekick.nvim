@@ -93,6 +93,14 @@ end
 
 ---@return sidekick.cli.session.State[]
 function M.sessions()
+  for _, t in pairs(M.terminals) do
+    -- Session.sessions() sets the title of terminals attached to a multiplexer
+    if not t.mux_backend and t:buf_valid() then
+      local title = vim.b[t.buf].term_title ---@type string?
+      -- without a title from the tool, term_title is the buffer name
+      t.title = title and not title:find("^term://") and title or nil
+    end
+  end
   return vim.tbl_values(M.terminals)
 end
 

@@ -105,8 +105,9 @@ function M.format(state, picker)
     local backend = ("[%s]"):format(table.concat(backends, ":"))
 
     ret[#ret + 1] = { backend, "Special" }
+    -- pad to fit "[tmux]"; longer ones (external sessions) still get a space
     len = 12 + sw(backend)
-    ret[#ret + 1] = { string.rep(" ", 40 - len) }
+    ret[#ret + 1] = { string.rep(" ", math.max(20 - len, 1)) }
     if picker then
       local item = setmetatable({}, state) --[[@as snacks.picker.Item]]
       item.file = state.session.cwd
@@ -114,6 +115,10 @@ function M.format(state, picker)
       vim.list_extend(ret, require("snacks").picker.format.filename(item, picker))
     else
       ret[#ret + 1] = { vim.fn.fnamemodify(state.session.cwd, ":p:~"), "Directory" }
+    end
+    if state.session.title then
+      ret[#ret + 1] = { "  " }
+      ret[#ret + 1] = { state.session.title, "Title" }
     end
   end
   return ret

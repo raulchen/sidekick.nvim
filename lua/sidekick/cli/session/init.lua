@@ -19,6 +19,7 @@ M._attached = {} ---@type table<string,sidekick.cli.Session>
 ---@field mux_session? string
 ---@field mux_backend? string
 ---@field slot? integer number of this session among the tool's sessions in cwd
+---@field title? string title the tool set for its terminal, e.g. the conversation
 
 ---@alias sidekick.cli.session.Opts sidekick.cli.session.State|{cwd?:string,id?:string}
 
@@ -187,6 +188,18 @@ function M.sessions()
       if M._attached[s.id] then
         M._attached[s.id] = ret[#ret] -- update to latest session instance
       end
+    end
+  end
+  -- Terminals attached to a multiplexer session show that session's title.
+  local titles = {} ---@type table<string, string>
+  for _, s in ipairs(ret) do
+    if s.backend ~= "terminal" and s.mux_session then
+      titles[s.backend .. ":" .. s.mux_session] = s.title
+    end
+  end
+  for _, s in ipairs(ret) do
+    if s.backend == "terminal" and s.mux_backend then
+      s.title = titles[s.mux_backend .. ":" .. s.mux_session]
     end
   end
   for id in pairs(M._attached) do
