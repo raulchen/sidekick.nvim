@@ -32,6 +32,9 @@ M.commands = {
     end,
   },
   cli = {
+    start = function(opts)
+      require("sidekick.cli").start(opts)
+    end,
     show = function(opts)
       require("sidekick.cli").show(opts)
     end,

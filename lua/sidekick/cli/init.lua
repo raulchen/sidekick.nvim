@@ -28,6 +28,11 @@ local M = {}
 ---@field filter? sidekick.cli.Filter
 ---@field all? boolean
 
+---@class sidekick.cli.Start
+---@field name string
+---@field args? string[] Arguments appended to the tool's cmd, e.g. to resume a conversation
+---@field focus? boolean
+
 ---@class sidekick.cli.Hide
 ---@field name? string
 ---@field filter? sidekick.cli.Filter
@@ -107,6 +112,17 @@ function M.cycle(delta)
   if next ~= current then
     State.attach(next, { show = true, focus = true })
   end
+end
+
+--- Start a new session of a tool in cwd, even with one already running, e.g.
+--- `start({ name = "claude", args = { "--resume", id } })`.
+---@param opts sidekick.cli.Start
+function M.start(opts)
+  local tool = opts and opts.name and require("sidekick.config").tools()[opts.name]
+  if not tool then
+    return Util.error(("Unknown tool `%s`"):format(opts and opts.name or ""))
+  end
+  State.attach({ tool = tool }, { show = true, focus = opts.focus, args = opts.args })
 end
 
 ---@param opts? sidekick.cli.Show

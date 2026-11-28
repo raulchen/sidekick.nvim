@@ -190,15 +190,22 @@ function M.with(cb, opts)
 end
 
 ---@param state sidekick.cli.State
----@param opts? {show?:boolean, focus?:boolean}
+---@param opts? {show?:boolean, focus?:boolean, args?:string[]}
 ---@return sidekick.cli.State state, boolean attached whether we just attached
 function M.attach(state, opts)
   opts = opts or {}
   local attached = state.session == nil or not state.attached
   local tool = state.tool
 
+  -- A new session runs the tool's cmd, plus `args` if given.
+  local new_tool = tool.name ---@type sidekick.cli.Tool|string
+  if opts.args and #opts.args > 0 then
+    new_tool = tool:clone()
+    new_tool.cmd = vim.list_extend(vim.deepcopy(tool.cmd), opts.args)
+  end
+
   -- if the session is already attached, the below is a no-op
-  local session = state.session or Session.new({ tool = tool.name, slot = Session.next_slot(tool.name) })
+  local session = state.session or Session.new({ tool = new_tool, slot = Session.next_slot(tool.name) })
   session = Session.attach(session)
 
   state = M.get_state(session) -- update state
